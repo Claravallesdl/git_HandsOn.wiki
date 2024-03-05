@@ -393,9 +393,53 @@ And we run the command:
 **`ENSG00000187642.9       982093  2093`**
 
 ## Task 5.6. For each regulatory element contained in the file regulatory.elements.starts.tsv, retrieve the closest gene and the distance to the closest gene using the python script you created above. Use the command below as a starting point:
+    
     cat regulatory.elements.starts.tsv | while read element start; do 
        python ../bin/get.distance.py ... # to be completed by you; 
     done > regulatoryElements.genes.distances.tsv
 
-## Task 5.7: Use R to compute the mean and the median of the distances stored in regulatoryElements.genes.distances.tsv.
+In our case:
 
+    cat regulatory_elements/starts.tsv/regulatory.elements.starts.tsv | while read element start; do
+       python bin/get.distance.py -i regulatory_elements/starts.tsv/gene.starts.tsv --start "$start";
+    done > regulatory_elements/regulatoryElements.genes.distances.tsv
+
+    cd regulatory_elements
+    ls
+
+**`analyses  data  intersection  metadata.tsv  regulatoryElements.genes.distances.tsv  starts.tsv`**
+
+    wc -l  regulatoryElements.genes.distances.tsv
+
+**`4488 regulatoryElements.genes.distances.tsv`**
+
+    
+## Task 5.7: Use R to compute the mean and the median of the distances stored in regulatoryElements.genes.distances.tsv.
+    
+    R
+    
+    # Read the distances file
+    data <- read.csv("regulatoryElements.genes.distances.tsv", header = FALSE, sep = "\t")
+
+    # Calculate the mean and median of the third column (distances)
+    mean_distance <- mean(data$V3)
+    median_distance <- median(data$V3)
+
+    # Create a dataframe with the results
+    result <- data.frame(
+      Metric = c("Mean distance", "Median distance"),
+      Value = c(mean_distance, median_distance)
+    )
+
+    # Write the results to a text file
+    write.table(result, "mean_median_results.txt", sep = "\t", row.names = FALSE, col.names = FALSE)
+
+    q()
+
+Out of R:
+
+    cat mean_median_results.txt
+
+**`"Mean distance" 65868.7130124777`**
+
+**`"Median distance"       31878.5`**
