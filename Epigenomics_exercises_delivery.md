@@ -29,6 +29,16 @@ Select the parameters:
 
 After selecting the desired data, we obtain the following download link:
 
+    https://www.encodeproject.org/metadata/?replicates.library.biosample.donor.uuid=d370683e-81e7-473f-8475-7716d027849b&status=released&status=submitted&status=in+progress&assay_title=ATAC-seq&biosample_ontology.term_name=sigmoid+colon&biosample_ontology.term_name=stomach&assay_slims=DNA+accessibility&type=Experiment
+
+and we save download it:
+
+../bin/download.metadata.sh https://www.encodeproject.org/metadata/?replicates.library.biosample.donor.uuid=d370683e-81e7-473f-8475-7716d027849b&status=released&status=submitted&status=in+progress&assay_title=ATAC-seq&biosample_ontology.term_name=sigmoid+colon&biosample_ontology.term_name=stomach&assay_slims=DNA+accessibility&type=Experiment
+
+Now, we explore the row names of metadata.tsv to locate the information we want to know (IDs):
+
+    head -1 metadata.tsv 
+**`File_accession  File_format     File_type       File_format_type        Output_type     File_assembly   Experiment_accession    Assay   Donor(s)Biosample_term_id       Biosample_term_name     Biosample_type ...`**
 
 ## Task 4.3:For each tissue, run an intersection analysis using BEDTools report:
 
