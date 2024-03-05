@@ -40,10 +40,168 @@ Now, we explore the row names of metadata.tsv to locate the information we want 
     head -1 metadata.tsv 
 **`File_accession  File_format     File_type       File_format_type        Output_type     File_assembly   Experiment_accession    Assay   Donor(s)Biosample_term_id       Biosample_term_name     Biosample_type ...`**
 
+After identifying the pertinent columns (ID and file type) within the metadata.tsv file, we proceed to filter and extract the IDs from the bigBed peak files. The provided command performs this task effectively, utilizing various filtering criteria to isolate ATAC-seq experiments with bigBed narrowPeak files generated from pseudoreplicated peaks in the GRCh38 assembly. Subsequently, the command extracts the essential columns (ID, biosample term ID, and file type), sorts them accordingly, and stores the resulting IDs in the analyses/bigBed.peaks.ids.txt file for further analysis.
+
+    grep -F ATAC-seq metadata.tsv |\
+    grep -F "bigBed_narrowPeak" |\
+    grep -F "pseudoreplicated_peaks" |\
+    grep -F "GRCh38" |\
+    awk 'BEGIN{FS=OFS="\t"}{print $1, $11, $23}' |\
+    sort -k2,2 -k1,1r |\
+    sort -k2,2 -u > analyses/bigBed.peaks.ids.txt
+
+Si accedim al directori analyses podem comprovar que el fitxer s'ha creat correctament:
+
+    cd analyses
+    ls
+**`bigBed.peaks.ids.txt`**
+
+    cat bigBed.peaks.ids.txt
+
+**`ENCFF287UHP     sigmoid_colon`**
+
+**`ENCFF762IFP     stomach`**
+
+We navigate to the "data" directory and create a new subdirectory named "bigBed.files" within it to store the bigBed files that we are going to download.
+
+    cd data
+    mkdir bigBed.files
+
+Now we procede to download the corresponding bigBedfiles:
+
+    cut -f1 analyses/bigBed.peaks.ids.txt |\
+    while read filename; do
+     wget -P data/bigBed.files "https://www.encodeproject.org/files/$filename/@@download/$filename.bigBed"
+    done
+
+And we check them:
+
+    cd data
+    cd bigBed.files
+    ls
+
+**`ENCFF287UHP.bigBed`**
+
+**`ENCFF762IFP.bigBed`**
+
+Check the integrity of the downloaded files:
+    for file_type in bigBed; do
+
+      # retrieve original MD5 hash from the metadata
+      ../bin/selectRows.sh <(cut -f1 analyses/"$file_type".*.ids.txt) metadata.tsv | cut -f1,46 > data/"$file_type".files/md5sum.txt
+
+      # compute MD5 hash on the downloaded files 
+      cat data/"$file_type".files/md5sum.txt |\
+      while read filename original_md5sum; do 
+        md5sum data/"$file_type".files/"$filename"."$file_type" |\
+        awk -v filename="$filename" -v original_md5sum="$original_md5sum" 'BEGIN{FS=" "; OFS="\t"}{print filename, original_md5sum, $1}' 
+      done > tmp 
+      mv tmp data/"$file_type".files/md5sum.txt
+
+      # make sure there are no files for which original and computed MD5 hashes differ
+      awk '$2!=$3' data/"$file_type".files/md5sum.txt
+
+    done
+
+There is no output and it indicates that there are no discrepancies found between the original and computed MD5 hashes for the downloaded files. This suggests that the downloaded files are intact and have not been corrupted during the download process.
+
 ## Task 4.3:For each tissue, run an intersection analysis using BEDTools report:
 
 ### 1) the number of peaks that intersect promoter regions
- 
+
+    mkdir data/bed.files
+
+Convert bigBed files to BED files with the bigBedToBed command:
+
+    cut -f1 analyses/bigBed.peaks.ids.txt |\
+    while read filename; do
+      bigBedToBed data/bigBed.files/"$filename".bigBed data/bed.files/"$filename".bed
+    done
+
+We check the new files:
+
+    cd data/bed.files
+    ls
+
+**`ENCFF287UHP.bed  ENCFF762IFP.bed`**
+
+To carry out the retrieval of genes with peaks at the promoter region in each tissue, we will utilize the BED files generated in the ChIP-seq exercises. Specifically, we'll be working with two BED files: "gencode.v24.protein.coding.non.redundant.TSS.bed," containing non-redundant transcription start site (TSS) coordinates of protein-coding genes, and "gencode.v24.protein.coding.gene.body.bed," delineating the gene body coordinates of protein-coding genes. 
+
+    cut -f-2 analyses/bigBed.peaks.ids.txt |\
+    while read filename tissue; do 
+      bedtools intersect -b annotation/gencode.v24.protein.coding.non.redundant.TSS.bed -a data/bed.files/"$filename".bed -u > 
+    analyses/peaks.analysis/genes.with.peaks."$tissue".txt
+    done
+
+The the number of peaks that intersect promoter regions is:
+    
+    cd analyses/peaks.analysis
+    ls
+
+**`genes.with.peaks.sigmoid_colon.txt  genes.with.peaks.stomach.txt`**
+    
+    cd ..
+    wc -l peaks.analysis/*
+
+**`47871 genes.with.peaks.sigmoid_colon.txt`**
+
+**`44749 genes.with.peaks.stomach.txt`**
+
+  **`92620 total`**
+
 ### 2) the number of peaks that fall outside gene coordinates (whole gene body, not just the promoter regions). Hint: have a look at what we did [here](https://github.com/bborsari/epigenomics_uvic/wiki/3.2.-EN%E2%80%90TEx-ChIP%E2%80%90seq-data:-downstream-analyses#51-genes-with-peaks-of-h3k4me3-in-each-tissue) and [here](https://github.com/bborsari/epigenomics_uvic/wiki/3.2.-EN%E2%80%90TEx-ChIP%E2%80%90seq-data:-downstream-analyses#22-prepare-a-bed-file-with-gene-body-coordinates-of-protein-coding-genes).
 
+    cut -f-2 analyses/bigBed.peaks.ids.txt |\
+    while read filename tissue; do 
+      bedtools intersect -b annotation/gencode.v24.protein.coding.gene.body.bed -a data/bed.files/"$filename".bed -v > 
+    analyses/peaks.analysis/genes.with.peaks."$tissue".outside.txt
+    done
+
+    cd analyses/peaks.analysis
+    wc -l outside.txt
+
+  **`37035 genes.with.peaks.sigmoid_colon.outside.txt`**
+
+  **`34537 genes.with.peaks.stomach.outside.txt`**
+
+ **` 71572 total`**
+
+
 # 5. Distal regulatory activity
+
+## Task 5.1: Create a folder regulatory_elements inside epigenomics_uvic. This will be the folder where you store all your subsequent results.
+To replicate the same directory structure as the one in the ChIP-seq and ATAC-seq directory, we create a new folder names `regulatory_elements`  , create the necessary directories inside it. We also copy the metadata that we obtain to ChIP-seq exercices.
+
+    mkdir regulatory_elements
+    cd regulatory_elements
+    mkdir analyses
+    mkdir data
+    cd data
+    mkdir bigBed.files
+
+    cp ChIP-seq/metadata.tsv regulatory_elements
+
+
+## Task 5.2: Distal regulatory regions are usually found to be flanked by both H3K27ac and H3K4me1. From your starting catalogue of open regions in each tissue, select those that overlap peaks of H3K27ac AND H3K4me1 in the corresponding tissue. You will get a list of candidate distal regulatory elements for each tissue. How many are they?
+
+
+## Task 5.3: Focus on regulatory elements that are located on chromosome 1 (hint: to parse a file based on the value of a specific column, have a look at what we did [here](https://github.com/bborsari/epigenomics_uvic/wiki/3.1.-EN%E2%80%90TEx-ChIP%E2%80%90seq-data:-how-to-navigate-the-portal-and-run-the-chipnf-pipeline#22-how-to-parse-the-metadata-file-to-retrieve-data-of-a-specific-experiment)), and generate a file regulatory.elements.starts.tsv that contains the name of the regulatory region (i.e. the name of the original ATAC-seq peak) and the start (5') coordinate of the region.
+## Task 5.4: Focus on protein-coding genes located on chromosome 1. From the BED file of gene body coordinates that you generated [here](https://github.com/bborsari/epigenomics_uvic/wiki/3.2.-EN%E2%80%90TEx-ChIP%E2%80%90seq-data:-downstream-analyses#22-prepare-a-bed-file-with-gene-body-coordinates-of-protein-coding-genes), prepare a tab-separated file called gene.starts.tsv which will store the name of the gene in the first column, and the start coordinate of the gene on the second column (REMEMBER: for genes located on the minus strand, the start coordinate will be at the 3'). Use the command below as a starting point:
+
+    awk 'BEGIN{FS=OFS="\t"}{if ($6=="+"){start=$2} else {start=$3}; print $4, start}'
+## Task 5.5: Download or copy [this python script](https://public-docs.crg.es/rguigo/Data/bborsari/UVIC/epigenomics_course/get.distance.py) inside the epigenomics_uvic/bin folder.Complete the python script so that for a given coordinate --start the script returns the closest gene, the start of the gene and the distance of the regulatory element.
+
+To make sure your script is working fine, run the following command:
+
+python ../bin/get.distance.py --input gene.starts.tsv --start 980000
+You should be getting this result:
+
+ENSG00000187642.9	982093 2093
+
+## Task 5.6. For each regulatory element contained in the file regulatory.elements.starts.tsv, retrieve the closest gene and the distance to the closest gene using the python script you created above. Use the command below as a starting point:
+    cat regulatory.elements.starts.tsv | while read element start; do 
+       python ../bin/get.distance.py ... # to be completed by you; 
+    done > regulatoryElements.genes.distances.tsv
+
+## Task 5.7: Use R to compute the mean and the median of the distances stored in regulatoryElements.genes.distances.tsv.
+
